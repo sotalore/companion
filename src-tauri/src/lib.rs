@@ -59,13 +59,10 @@ pub fn run() {
             uploader::start(app.handle().clone(), jobs);
             screenshots::start(app.handle().clone(), new_shots);
 
-            // Screenshots and notes from last time: let the window show them.
+            // Screenshots from last time: let the window show them.
             let state = app.state::<AppState>();
             for shot in &state::lock(&state.shots).list {
                 let _ = app.asset_protocol_scope().allow_file(&shot.path);
-            }
-            for note in &state::lock(&state.notes).list {
-                let _ = app.asset_protocol_scope().allow_file(&note.path);
             }
             notes::register_talk_key(app.handle());
 
@@ -97,6 +94,7 @@ pub fn run() {
             commands::check_skills,
             commands::set_note_scene,
             commands::set_note_transcript,
+            commands::note_audio,
             commands::delete_note,
             commands::transcribe_notes,
             commands::upload_note,

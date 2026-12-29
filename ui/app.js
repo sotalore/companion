@@ -327,7 +327,11 @@ function drawNotes(state) {
 
   const keep = new Set(notes.map((n) => n.id));
   for (const [id, card] of noteCards) {
-    if (!keep.has(id)) { card.root.remove(); noteCards.delete(id); }
+    if (!keep.has(id)) {
+      card.root.remove();
+      if (card.player.dataset.url) URL.revokeObjectURL(card.player.dataset.url); // frees the recording's memory
+      noteCards.delete(id);
+    }
   }
   const list = $("notes");
   notes.forEach((note, i) => {
@@ -343,21 +347,44 @@ function drawNotes(state) {
   }
 }
 
+// A note's player: a Play button that loads the recording when it's first pressed, then becomes the
+// audio player. The recording comes through a command and plays from memory (a `blob:` address), because
+// on Linux the web view can't play sound from Tauri's file addresses, though it shows images from them.
+function makePlayer(note) {
+  const box = el("div", { class: "row" });
+  const play = el("button", { type: "button" }, "Play");
+  play.addEventListener("click", async () => {
+    play.disabled = true;
+    try {
+      const bytes = await run("note_audio", { id: note.id });
+      // Uint8Array, because Tauri gives a plain list of numbers if it has to fall back to JSON.
+      box.dataset.url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "audio/wav" }));
+      const audio = el("audio", { controls: "", src: box.dataset.url });
+      box.replaceChildren(audio);
+      await audio.play().catch(() => {}); // if it may not start by itself, the player's own button does
+    } finally {
+      play.disabled = false; // `run` has shown the error, if any: let it be tried again
+    }
+  });
+  box.append(play);
+  return box;
+}
+
 function makeNoteCard(note) {
-  const audio = el("audio", { controls: "", preload: "none", src: window.__TAURI__.core.convertFileSrc(note.path) });
+  const player = makePlayer(note);
   const info = el("div", { class: "info" });
   const text = el("textarea", { rows: "3", placeholder: "Not transcribed yet." });
   const save = el("button", { type: "button", hidden: "" }, "Save text");
   const actions = el("div", { class: "row" });
   const chooser = el("div", { class: "chooser", hidden: "" });
-  const card = { root: null, info, text, save, actions, chooser, dirty: false };
+  const card = { root: null, player, info, text, save, actions, chooser, dirty: false };
   text.addEventListener("input", () => { card.dirty = true; save.hidden = false; });
   save.addEventListener("click", async () => {
     await run("set_note_transcript", { id: note.id, text: text.value });
     card.dirty = false;
     save.hidden = true;
   });
-  card.root = el("div", { class: "note" }, el("div", { class: "body" }, info, audio, text, el("div", { class: "row" }, save), actions, chooser));
+  card.root = el("div", { class: "note" }, el("div", { class: "body" }, info, player, text, el("div", { class: "row" }, save), actions, chooser));
   return card;
 }
 

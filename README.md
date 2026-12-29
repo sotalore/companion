@@ -125,7 +125,7 @@ recordings never leave this PC.**
   while the game has focus. **On Wayland it may not** (#7). While the
   companion runs, the game no longer receives that key, so pick one the game doesn't use. Key names: `F9`,
   `Ctrl+F9`, `Numpad0`, `ScrollLock`, and so on.
-- Each note can be played back (not yet on Linux: #8), given another scene, or deleted (which deletes its recording too).
+- Each note can be played back, given another scene, or deleted (which deletes its recording too).
 - **Transcribe** runs every untranscribed note through Whisper in one batch, at low priority on half the CPU's
   cores. It runs only when you press the button, never on its own. Read each transcript through and correct it in
   the window.

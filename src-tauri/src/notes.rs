@@ -270,8 +270,6 @@ fn saved(app: &AppHandle, clip: Clip) {
     );
     notes.save();
     drop(notes);
-    // Let the window play it back (it may read only files allowed this way).
-    let _ = app.asset_protocol_scope().allow_file(&path);
 
     let app = app.clone();
     let started_unix = clip.started.duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
@@ -362,6 +360,14 @@ pub fn set_transcript(app: &AppHandle, id: &str, text: String) -> Result<(), Str
     note.transcript = Some(text);
     notes.save();
     Ok(())
+}
+
+/// The bytes of a note's recording, to play it back.
+pub fn audio(app: &AppHandle, id: &str) -> Result<Vec<u8>, String> {
+    let state = app.state::<AppState>();
+    // Copy the path out, so the notes aren't locked while the file is read.
+    let path = lock(&state.notes).find_mut(id).map(|n| n.path.clone()).ok_or("That note isn't in the list any more.")?;
+    std::fs::read(&path).map_err(|e| format!("Couldn't read {}: {e}", path.display()))
 }
 
 /// Darren deleted a note: its recording goes too (it's the app's own file, in its data folder).

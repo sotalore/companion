@@ -221,6 +221,14 @@ pub fn set_note_transcript(app: AppHandle, id: String, text: String) -> Result<(
     Ok(())
 }
 
+/// A note's recording (the WAV file's bytes), for the window to play. The window asks for a note by id,
+/// never by path, so it can read only recordings in the list. `Response` hands the bytes over as they
+/// are, rather than as JSON; `(async)` runs this off the main thread, so a long one can't freeze the window.
+#[tauri::command(async)]
+pub fn note_audio(app: AppHandle, id: String) -> Result<tauri::ipc::Response, String> {
+    notes::audio(&app, &id).map(tauri::ipc::Response::new)
+}
+
 /// Delete a spoken note and its recording.
 #[tauri::command]
 pub fn delete_note(app: AppHandle, id: String) -> Result<(), String> {
