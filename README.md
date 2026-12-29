@@ -123,10 +123,12 @@ scene you were in when you pressed the key, the same way screenshots are matched
 or logged out belongs to no scene, so choose one by name. Taps shorter than half a second are dropped. **The
 recordings never leave this PC.**
 
-- The talk key is registered with the system (`RegisterHotKey` on Windows, X11 on Linux), so on Windows it works
-  while the game has focus. **On Wayland it may not** (#7). While the
-  companion runs, the game no longer receives that key, so pick one the game doesn't use. Key names: `F9`,
-  `Ctrl+F9`, `Numpad0`, `ScrollLock`, and so on.
+- The talk key is registered with the system, so it works while the game has focus. On Windows
+  (`RegisterHotKey`) it works in any other app too. On merry (Wayland) it works **only** while the game has focus,
+  not in other apps or the companion itself: it's registered through X11, which fits the game being an X11
+  window. If the game's client ever becomes a native Wayland window, the key could stop working.
+- While the companion runs, the game no longer receives that key, so pick one the game doesn't use. Key names:
+  `F9`, `Ctrl+F9`, `Numpad0`, `ScrollLock`, and so on.
 - Each note can be played back, given another scene, or deleted (which deletes its recording too).
 - **Transcribe** runs every untranscribed note through Whisper in one batch, at low priority on half the CPU's
   cores. It runs only when you press the button, never on its own. Read each transcript through and correct it in

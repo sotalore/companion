@@ -222,7 +222,12 @@ pub fn register_talk_key(app: &AppHandle) {
     });
     match result {
         Ok(()) => {
-            talk.message = format!("Hold {wanted} while you speak, in game or anywhere else.");
+            // On Wayland the key is heard only over X11 windows, which the game is (see README.md).
+            talk.message = if cfg!(target_os = "linux") {
+                format!("Hold {wanted} while you speak in game. It's heard only while the game has focus.")
+            } else {
+                format!("Hold {wanted} while you speak, in game or anywhere else.")
+            };
             talk.key = Some(wanted);
         }
         Err(e) => {
