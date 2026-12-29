@@ -2,7 +2,7 @@
 //!
 //! The microphone is opened only while the talk key is held: `start` opens it, `stop` closes it and
 //! hands back what was heard. Between recordings nothing runs, so it costs the game nothing, and
-//! Windows' "microphone in use" icon shows only while recording.
+//! the system's "microphone in use" icon shows only while recording.
 //!
 //! The audio library (`cpal`) calls us on its own thread with each few milliseconds of sound. Its
 //! stream object can't move between threads, so one thread of ours owns it for its whole life and
@@ -117,7 +117,7 @@ fn open_microphone() -> Result<Session, String> {
     let host = cpal::default_host();
     let device = host
         .default_input_device()
-        .ok_or("No microphone: Windows has no default recording device.")?;
+        .ok_or("No microphone: the system has no default recording device.")?;
     let name = device.description().map(|d| d.name().to_string()).unwrap_or_else(|_| "the microphone".into());
     let config = device
         .default_input_config()
@@ -136,7 +136,7 @@ fn open_microphone() -> Result<Session, String> {
         cpal::SampleFormat::U16 => build::<u16>(&device, &config.into(), channels, chunk_tx, error_tx),
         other => return Err(format!("{name} records in a format the companion can't read ({other}).")),
     }
-    .map_err(|e| format!("Couldn't open {name}: {e}. Is microphone access allowed for desktop apps in Windows' privacy settings?"))?;
+    .map_err(|e| format!("Couldn't open {name}: {e}. Does the system let desktop apps use the microphone?"))?;
     stream.play().map_err(|e| format!("Couldn't start {name}: {e}"))?;
     Ok(Session { stream, chunks, errors, rate, device: name })
 }

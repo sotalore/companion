@@ -147,7 +147,7 @@ pub fn start(app: AppHandle, mut queue: UnboundedReceiver<PathBuf>) {
 async fn detect(app: &AppHandle, path: PathBuf) {
     let state = app.state::<AppState>();
     if lock(&state.shots).list.iter().any(|s| s.path == path) {
-        return; // already listed (the game or Windows touched the file again)
+        return; // already listed (the game or the system touched the file again)
     }
     let Some(modified) = std::fs::metadata(&path).and_then(|m| m.modified()).ok() else {
         return; // gone already
@@ -396,10 +396,10 @@ mod tests {
 
     #[test]
     fn knows_image_files() {
-        assert!(is_image(Path::new(r"C:\P\SotA_09-07-26_10-15_2.png")));
-        assert!(is_image(Path::new(r"C:\P\shot.JPG")));
-        assert!(!is_image(Path::new(r"C:\P\notes.txt")));
-        assert!(!is_image(Path::new(r"C:\P\.hidden.png")));
+        assert!(is_image(Path::new("/p/SotA_09-07-26_10-15_2.png")));
+        assert!(is_image(Path::new("/p/shot.JPG")));
+        assert!(!is_image(Path::new("/p/notes.txt")));
+        assert!(!is_image(Path::new("/p/.hidden.png")));
     }
 
     #[test]
@@ -428,8 +428,7 @@ mod tests {
     #[test]
     fn a_real_screenshot_is_complete() {
         // One of Darren's QA-client screenshots, if this machine has them.
-        let Some(profile) = std::env::var_os("USERPROFILE") else { return };
-        let dir = PathBuf::from(profile).join(r"Pictures\SotA\DEV");
+        let Some((_, dir)) = crate::settings::screenshot_folders().pop() else { return };
         let Some(first) = std::fs::read_dir(dir).ok().and_then(|mut d| d.find_map(|e| e.ok().map(|e| e.path()).filter(|p| is_image(p))))
         else {
             return;

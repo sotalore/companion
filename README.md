@@ -1,6 +1,6 @@
 # SotA Lore companion
 
-A Windows desktop app that runs beside *Shroud of the Avatar* and connects the game to
+A desktop app (Linux, and Windows) that runs beside *Shroud of the Avatar* and connects the game to
 [sotalore.com](https://www.sotalore.com). Built with [Tauri](https://tauri.app): a Rust core with a web UI.
 
 Roadmap (tracked in sotalore/hq#3):
@@ -33,23 +33,31 @@ The app watches the game's `Lua/` folder. When `sl-admin` writes an export, the 
 Each upload's result and its review link show in the window's Exports tab.
 
 - **Token:** make an AI account at ADM → AI Access with a token that has the `upload` scope, and paste it in.
-  It's kept in Windows Credential Manager (`sotalore-companion`, one per site URL), never in a file.
+  It's kept in the system's keyring (GNOME Keyring on Linux, Credential Manager on Windows) as
+  `sotalore-companion`, one per site URL, never in a settings file.
 - **What gets sent:** only files written while the app runs (and auto upload is on), and only if those exact
   bytes weren't uploaded before. Files already in the folder are listed with an **Upload** button.
 - **Retries:** network errors and 5xx are retried 5 times over about a minute; a 4xx is shown and not retried.
-- Settings live in `%APPDATA%\com.sotalore.companion\settings.json`, and the upload history next to it in
-  `uploads.json`.
+- On Linux, settings live in `~/.config/com.sotalore.companion/settings.json`, and the upload history in
+  `~/.local/share/com.sotalore.companion/uploads.json`. On Windows both are in `%APPDATA%\com.sotalore.companion\`.
 
 ### Build and run
 
-Needs Rust (MSVC), the Visual Studio C++ build tools, Node and WebView2.
+Needs Rust and Node, and on Linux (Pop!_OS, Ubuntu) these packages: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
+`libasound2-dev`, `libdbus-1-dev`, `libssl-dev`, `libclang-dev`, `clang` and `cmake`.
 
 ```sh
 npm install
 npm run dev                     # run it from source (debug build)
-npx tauri build --no-bundle     # src-tauri/target/release/sotalore-companion.exe
-cd src-tauri && cargo test      # unit tests; one uses the real Credential Manager
+npx tauri build --no-bundle     # src-tauri/target/release/sotalore-companion
+npx tauri build                 # the same, and a .deb in src-tauri/target/release/bundle/deb/
+cd src-tauri && cargo test      # unit tests; one uses the system's real keyring
 ```
+
+On Windows it needs the MSVC Rust, the Visual Studio C++ build tools and WebView2, and each Cargo command needs
+the settings in `.cargo/windows.toml`: `cargo test --config .cargo/windows.toml`, or
+`npx tauri build --no-bundle -- --config .cargo/windows.toml`. The Windows build hasn't been tried since the move
+to Linux.
 
 ### Trying it without the site
 
@@ -57,6 +65,10 @@ cd src-tauri && cargo test      # unit tests; one uses the real Credential Manag
 real one: `201` for a new file, `200` for a repeat, `422` for a wrong type. `FAIL_FIRST=2` makes the first two
 uploads fail with `503`, so you can watch the retries, and `SCOPES=read` gives a token without `upload`. In the
 app, set the site to `http://localhost:4567` and paste `slt_fake`.
+
+To keep a test run away from your own settings, give it another identifier, which gives it its own folders:
+`npm run dev -- --config '{"identifier":"com.sotalore.companion.test"}'`. It starts with the default settings (the
+real site and the game's own folders), so write `~/.config/com.sotalore.companion.test/settings.json` first.
 
 ## Phase 2: is the site's skill list in step with the game?
 
@@ -76,8 +88,8 @@ default the regular client's) and puts six skills out of step on purpose; `SKILL
 
 ## Phase 3: screenshots to the scene's gallery
 
-The app watches the game's screenshot folder (`Pictures\SotA` for the regular client, `Pictures\SotA\DEV` for the
-QA client; a setting). When a new screenshot appears (F11 in game; F10 hides the interface first), the app:
+The app watches the game's screenshot folder (`Pictures/SotA` for the regular client, `Pictures/SotA/DEV` for the
+QA client; a setting. The Linux client is assumed to use the same folders). When a new screenshot appears (F11 in game; F10 hides the interface first), the app:
 
 1. waits until the image is completely written;
 2. takes its time from the file itself, and finds the scene the player was in then. `sl-admin` 0.16.0 and later
@@ -103,16 +115,17 @@ over the game. Waiting screenshots are kept across restarts (`screenshots.json` 
 ## Phase 4: spoken notes
 
 Hold the **talk key** (F9 by default; a setting) and say something about the scene you're in. While you hold the
-key, the app records from Windows' default microphone. It opens the mic only then, and the window's title starts
-with "● Recording". When you let go, it saves the note as a WAV file in the app's data folder (`notes\`) and labels it with the
+key, the app records from the system's default microphone. It opens the mic only then, and the window's title starts
+with "● Recording". When you let go, it saves the note as a WAV file in the app's data folder (`notes/`) and labels it with the
 scene you were in when you pressed the key, the same way screenshots are matched. A note recorded while loading
 or logged out belongs to no scene, so choose one by name. Taps shorter than half a second are dropped. **The
 recordings never leave this PC.**
 
-- The talk key is registered with Windows (`RegisterHotKey`), so it works while the game has focus. While the
+- The talk key is registered with the system (`RegisterHotKey` on Windows, X11 on Linux), so on Windows it works
+  while the game has focus. **On Wayland it may not** (#7). While the
   companion runs, the game no longer receives that key, so pick one the game doesn't use. Key names: `F9`,
   `Ctrl+F9`, `Numpad0`, `ScrollLock`, and so on.
-- Each note can be played back, given another scene, or deleted (which deletes its recording too).
+- Each note can be played back (not yet on Linux: #8), given another scene, or deleted (which deletes its recording too).
 - **Transcribe** runs every untranscribed note through Whisper in one batch, at low priority on half the CPU's
   cores. It runs only when you press the button, never on its own. Read each transcript through and correct it in
   the window.
@@ -127,10 +140,10 @@ recordings never leave this PC.**
 - Whisper (whisper.cpp, through `whisper-rs`) runs on the CPU. On peregrin, `small.en` takes about 3.5 s a note,
   most of it a fixed cost per note. Whisper is also told the game's name and the note's scene, which helps it
   spell names.
-- Building Whisper (the `whisper` feature, on by default) needs libclang (`winget install LLVM.LLVM`) and CMake
-  (the VS Build Tools' "C++ CMake tools"). `src-tauri/.cargo/config.toml` says where they are on peregrin, and sets
-  whisper.cpp's optimization flags, which the build would otherwise drop (it then runs about 4 times slower). If
-  those flags change, run `cargo clean -p whisper-rs-sys` to rebuild it. `--no-default-features` builds without
+- Building Whisper (the `whisper` feature, on by default) needs libclang and CMake. On Windows those are
+  `winget install LLVM.LLVM` and the VS Build Tools' "C++ CMake tools"; `src-tauri/.cargo/windows.toml` says where
+  they are on peregrin, and sets whisper.cpp's optimization flags, which that build would otherwise drop (it then
+  runs about 4 times slower). Linux needs no flags. If the flags change, run `cargo clean -p whisper-rs-sys` to rebuild it. `--no-default-features` builds without
   Whisper: notes are recorded but can't be transcribed.
 - You also need a model file. `ggml-small.en.bin` (466 MB) is from the whisper.cpp models on Hugging Face
   (`huggingface.co/ggerganov/whisper.cpp`). Set its full path under Settings → "Whisper model file".

@@ -116,10 +116,10 @@ mod tests {
 
     #[test]
     fn looks_only_at_sotalore_json_files() {
-        assert!(is_candidate(Path::new(r"C:\Lua\sotalore-recipes-all.json")));
-        assert!(is_candidate(Path::new(r"C:\Lua\SotaLore-Item-Catalog.JSON")));
-        assert!(!is_candidate(Path::new(r"C:\Lua\sotalore-recipes-all.json.tmp")));
-        assert!(!is_candidate(Path::new(r"C:\Lua\other.json")));
+        assert!(is_candidate(Path::new("/games/Lua/sotalore-recipes-all.json")));
+        assert!(is_candidate(Path::new("/games/Lua/SotaLore-Item-Catalog.JSON")));
+        assert!(!is_candidate(Path::new("/games/Lua/sotalore-recipes-all.json.tmp")));
+        assert!(!is_candidate(Path::new("/games/Lua/other.json")));
     }
 
     #[test]

@@ -15,6 +15,7 @@
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 
 const PORT = Number(process.env.PORT ?? 4567);
 const TOKEN = process.env.TOKEN ?? "slt_fake";
@@ -137,7 +138,7 @@ function imageType(b) {
 // school, one missing (so "new in the game"), one the game no longer has, and one with no game id.
 function siteSkills() {
   const file = process.env.SKILLS_FILE ??
-    `${process.env.APPDATA}/Catnip Games/Shroud of the Avatar/Lua/sotalore-game-skills.json`;
+    `${process.env.APPDATA ?? `${homedir()}/.config`}/Catnip Games/Shroud of the Avatar/Lua/sotalore-game-skills.json`;
   let game = [];
   try {
     game = JSON.parse(readFileSync(file, "utf8")).skills;

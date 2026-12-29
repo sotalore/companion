@@ -1,4 +1,4 @@
-//! Speech to text with Whisper, on peregrin. The voice never leaves the machine.
+//! Speech to text with Whisper, on this machine. The voice never leaves the machine.
 //!
 //! Whisper (whisper.cpp, through the `whisper-rs` crate) is built only with the `whisper` feature
 //! (`cargo build --features whisper`), because building it needs libclang. Without the feature the app
@@ -16,7 +16,19 @@ fn threads() -> i32 {
     (cpus / 2).max(1) as i32
 }
 
-/// Lowers this thread's priority, so Windows runs the game first when both want the CPU.
+/// Lowers this thread's priority, so the system runs the game first when both want the CPU. There's one
+/// version per system; `#[cfg]` leaves the other out of the build entirely.
+#[cfg(target_os = "linux")]
+pub fn lower_priority() {
+    // `nice` is per thread on Linux, and 0 means the calling thread. Whisper's own threads are started
+    // from this one, so they inherit it. 10 is what the `nice` command uses (0 is normal, 19 lowest).
+    // SAFETY: a plain system call that takes numbers; it can't affect memory.
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, 0, 10);
+    }
+}
+
+#[cfg(windows)]
 pub fn lower_priority() {
     use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
     // SAFETY: GetCurrentThread returns a handle to this thread that needs no closing, and setting

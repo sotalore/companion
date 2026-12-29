@@ -1,8 +1,8 @@
 //! Spoken notes: Darren holds the talk key while playing and says something about the scene he's in.
 //!
-//! Each recording is saved as a WAV file in the app's data folder (`notes\`), labelled with the scene
+//! Each recording is saved as a WAV file in the app's data folder (`notes/`), labelled with the scene
 //! from the current-scene file (as screenshots are), and listed in the window. **The audio never
-//! leaves peregrin.** Later, on Darren's command and never during play, the notes are transcribed in
+//! leaves this machine.** Later, on Darren's command and never during play, the notes are transcribed in
 //! one batch (`transcribe.rs`). He reads and corrects each transcript, then presses Upload, which
 //! adds the text (never the audio) to the scene's private notes on the site (`POST /scenes/:id/notes`).
 //! **Transcripts are private**: they never go into the activity list, a log line or an issue.
@@ -88,7 +88,7 @@ fn new_client_id(started: SystemTime) -> String {
     hex::encode(&Sha256::digest(seed.as_bytes())[..16])
 }
 
-/// The notes, newest first, kept in `notes\notes.json` beside the recordings.
+/// The notes, newest first, kept in `notes/notes.json` beside the recordings.
 pub struct Notes {
     pub folder: PathBuf,
     pub list: Vec<Note>,

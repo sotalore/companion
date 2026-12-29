@@ -2,7 +2,7 @@
   "name": "sotalore-companion",
   "private": true,
   "version": "0.1.0",
-  "description": "SotA Lore companion: a Windows desktop app beside the game",
+  "description": "SotA Lore companion: a desktop app beside the game",
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",

@@ -354,9 +354,8 @@ mod tests {
     #[test]
     fn the_real_file_parses() {
         // The regular client's file, if this machine has one (378 skills from sl-admin 0.15.0).
-        let Some(appdata) = std::env::var_os("APPDATA") else { return };
-        let path = std::path::PathBuf::from(appdata).join(r"Catnip Games\Shroud of the Avatar\Lua\sotalore-game-skills.json");
-        let Ok(bytes) = std::fs::read(path) else { return };
+        let Some((_, folder)) = crate::settings::lua_folders().into_iter().next() else { return };
+        let Ok(bytes) = std::fs::read(folder.join("sotalore-game-skills.json")) else { return };
         let f = parse_file(&bytes).expect("the real game-skills file parses");
         assert!(f.skills.len() > 300);
     }

@@ -1,5 +1,7 @@
-# Where peregrin's build tools are, for building whisper.cpp (the `whisper` feature). Environment
-# variables of the same name win over these, so another machine can set its own.
+# Building whisper.cpp (the `whisper` feature) on Windows: where peregrin's build tools are, and flags.
+# Linux needs none of this, and Cargo can't limit `[env]` to one system, so this isn't the `config.toml`
+# Cargo reads by itself. On Windows, name it: `cargo test --config .cargo/windows.toml` (see README.md).
+# Environment variables of the same name win over these, so another machine can set its own.
 [env]
 # libclang, from LLVM (`winget install LLVM.LLVM`): generates whisper.cpp's Rust bindings.
 LIBCLANG_PATH = "C:/Program Files/LLVM/bin"

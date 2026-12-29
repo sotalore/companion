@@ -25,12 +25,23 @@ chrono = { version = "0.4.45", features = ["clock"] }
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 notify-debouncer-full = "0.8"
-keyring = { version = "3", features = ["windows-native"] }
 tauri-plugin-global-shortcut = "2"
 cpal = "0.18"
 hound = "3.5"
-windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
 tauri-plugin-window-state = "2"
+dirs = "6"
+
+# What differs between the two systems: where the token is kept (`secrets.rs`), and how a thread's
+# priority is lowered (`transcribe.rs`). Cargo builds only the block for the system it builds on.
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The Secret Service (GNOME Keyring here), over D-Bus. The `sync` one, because the `async` one can hang
+# or panic when it's called from async code, as ours is.
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+libc = "0.2"
 
 [dev-dependencies]
 mockito = "1"

@@ -1,7 +1,7 @@
 //! Watching a folder for new or changed files: the game's `Lua/` folder (exports and the current-scene
 //! file) and its screenshot folder.
 //!
-//! Windows tells us when a file in the folder changes (no polling, so no CPU while idle). The game
+//! The system tells us when a file in the folder changes (no polling, so no CPU while idle). The game
 //! writes a file whole, but the events come in bursts and we can see a file half-written, so the
 //! debouncer waits until a file has been quiet for a moment, then hands each changed file on once.
 

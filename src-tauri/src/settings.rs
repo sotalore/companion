@@ -1,6 +1,6 @@
-//! The app's settings, kept as JSON in the app's config folder
-//! (`%APPDATA%\com.sotalore.companion\settings.json`). The API token is **not** here: it's a secret and
-//! lives in the Windows Credential Manager (see `secrets.rs`).
+//! The app's settings, kept as JSON in the app's config folder (`com.sotalore.companion/settings.json`,
+//! in `~/.config` on Linux and `%APPDATA%` on Windows). The API token is **not** here: it's a secret and
+//! lives in the system's keyring (see `secrets.rs`).
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -19,8 +19,8 @@ pub struct Settings {
     /// Where the game saves screenshots (F11). New ones here are offered for their scene's gallery.
     pub screenshot_folder: Option<PathBuf>,
     /// The key held to record a spoken note, written the way the shortcut library reads keys (`F9`,
-    /// `Ctrl+F9`). Blank: no push-to-talk. While the companion runs, Windows gives this key to the
-    /// companion, not the game.
+    /// `Ctrl+F9`). Blank: no push-to-talk. While the companion runs, the system gives this key to
+    /// the companion, not the game.
     pub talk_key: String,
     /// The Whisper model file (`ggml-small.en.bin` and the like) that transcribes the notes.
     pub whisper_model: Option<PathBuf>,
@@ -44,12 +44,13 @@ impl Default for Settings {
     }
 }
 
-/// The two clients' `Lua/` folders: the regular one and the QA ("DEV") one.
+/// The two clients' `Lua/` folders: the regular one and the QA ("DEV") one. `config_dir` is `~/.config`
+/// on Linux and `%APPDATA%` on Windows; the game uses the same folder names under both.
 pub fn lua_folders() -> Vec<(&'static str, PathBuf)> {
-    let Some(appdata) = std::env::var_os("APPDATA") else {
+    let Some(config) = dirs::config_dir() else {
         return vec![];
     };
-    let catnip = PathBuf::from(appdata).join("Catnip Games");
+    let catnip = config.join("Catnip Games");
     vec![
         ("Regular client", catnip.join("Shroud of the Avatar").join("Lua")),
         ("QA client", catnip.join("Shroud of the Avatar(DEV)").join("Lua")),
@@ -57,12 +58,13 @@ pub fn lua_folders() -> Vec<(&'static str, PathBuf)> {
 }
 
 /// The two clients' screenshot folders (EXPORT-FORMAT.md, "Where the game saves screenshots"): the
-/// regular client saves in `Pictures\SotA` itself, the QA client in `Pictures\SotA\DEV`.
+/// regular client saves in `Pictures/SotA` itself, the QA client in `Pictures/SotA/DEV`. That's from the
+/// Windows client; the Linux one is assumed to do the same until a screenshot there shows otherwise.
 pub fn screenshot_folders() -> Vec<(&'static str, PathBuf)> {
-    let Some(profile) = std::env::var_os("USERPROFILE") else {
+    let Some(home) = dirs::home_dir() else {
         return vec![];
     };
-    let sota = PathBuf::from(profile).join("Pictures").join("SotA");
+    let sota = home.join("Pictures").join("SotA");
     vec![("Regular client", sota.clone()), ("QA client", sota.join("DEV"))]
 }
 
@@ -123,7 +125,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sub").join("settings.json");
         let settings = Settings {
-            lua_folder: Some(PathBuf::from(r"C:\Lua")),
+            lua_folder: Some(PathBuf::from("/games/Lua")),
             site_url: "https://x.test".into(),
             auto_upload: false,
             screenshot_folder: None,
@@ -150,14 +152,14 @@ mod tests {
     #[test]
     fn warns_when_the_folders_are_different_clients() {
         let mut s = Settings {
-            lua_folder: Some(PathBuf::from(r"C:\A\Catnip Games\Shroud of the Avatar(DEV)\Lua")),
+            lua_folder: Some(PathBuf::from("/a/Catnip Games/Shroud of the Avatar(DEV)/Lua")),
             site_url: DEFAULT_SITE_URL.into(),
             auto_upload: true,
-            screenshot_folder: Some(PathBuf::from(r"C:\Users\x\Pictures\SotA\DEV")),
+            screenshot_folder: Some(PathBuf::from("/home/x/Pictures/SotA/DEV")),
             ..Settings::default()
         };
         assert!(client_mismatch(&s).is_none());
-        s.screenshot_folder = Some(PathBuf::from(r"C:\Users\x\Pictures\SotA"));
+        s.screenshot_folder = Some(PathBuf::from("/home/x/Pictures/SotA"));
         assert!(client_mismatch(&s).is_some());
     }
 
