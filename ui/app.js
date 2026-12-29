@@ -37,6 +37,8 @@ async function run(command, args) {
   }
 }
 
+const notThereYet = (folder) => `${folder} isn't there yet: watching starts when the game makes it.`;
+
 function reviewLink(url, text = "Review") {
   return el("button", { class: "link", onclick: () => run("open_url", { url }) }, text);
 }
@@ -66,8 +68,7 @@ function draw(state) {
     $("whisper-model").value = state.settings.whisper_model ?? "";
     const presets = (list, input) =>
       list
-        .filter((f) => f.exists)
-        .map((f) => el("button", { type: "button", onclick: () => ($(input).value = f.path) }, f.label));
+        .map((f) => el("button", { type: "button", onclick: () => ($(input).value = f.path) }, f.label + (f.exists ? "" : " (not there yet)")));
     $("lua-presets").replaceChildren(...presets(state.lua_folders, "lua-folder"));
     $("shot-presets").replaceChildren(...presets(state.screenshot_folders, "shot-folder"));
     settingsDrawn = true;
@@ -77,10 +78,11 @@ function draw(state) {
   const watching = [];
   watching.push(state.watching_lua
     ? `Watching ${state.watching_lua} for scene changes` + (state.auto_uploading ? " and new exports." : ".")
-    : "Not watching the Lua folder: choose it above.");
+    : state.settings.lua_folder ? notThereYet(state.settings.lua_folder) : "Not watching the Lua folder: choose it above.");
   if (state.watching_lua && !state.auto_uploading) watching.push("Exports aren't uploaded automatically: " + whyNoAutoUpload(state));
   watching.push(state.watching_shots
     ? `Watching ${state.watching_shots} for screenshots.`
+    : state.settings.screenshot_folder ? notThereYet(state.settings.screenshot_folder)
     : "Not watching for screenshots: choose the screenshot folder above.");
   $("watching").textContent = watching.join(" ");
 
@@ -490,7 +492,9 @@ function settingsProblems(state) {
     const missing = ["upload", "read", "images", "notes"].filter((s) => !conn.scopes.includes(s));
     if (missing.length) problems.push(`The token doesn't have ${missing.join(", ")}: make a new one with upload, read, images and notes.`);
   }
-  if (!state.watching_lua) problems.push("No Lua folder: choose the game's Lua folder.");
+  if (!state.watching_lua) {
+    problems.push(state.settings.lua_folder ? notThereYet(state.settings.lua_folder) : "No Lua folder: choose the game's Lua folder.");
+  }
   if (state.settings.talk_key && !state.talk.key) problems.push(state.talk.message);
   if (state.has_whisper && !state.settings.whisper_model) problems.push("No Whisper model file: notes can't be transcribed.");
   return problems;

@@ -89,7 +89,9 @@ default the regular client's) and puts six skills out of step on purpose; `SKILL
 ## Phase 3: screenshots to the scene's gallery
 
 The app watches the game's screenshot folder (`Pictures/SotA` for the regular client, `Pictures/SotA/DEV` for the
-QA client; a setting. The Linux client is assumed to use the same folders). When a new screenshot appears (F11 in game; F10 hides the interface first), the app:
+QA client, which isn't confirmed on Linux; a setting). The game makes the folder with its first screenshot, so the
+app waits for a folder that isn't there yet (the `Lua/` folder too). When a new screenshot appears (F11 in game; F10
+hides the interface first), the app:
 
 1. waits until the image is completely written;
 2. takes its time from the file itself, and finds the scene the player was in then. `sl-admin` 0.16.0 and later

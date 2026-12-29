@@ -153,8 +153,8 @@ pub async fn save_settings(
     whisper_model: Option<String>,
 ) -> Result<(), String> {
     let site_url = settings::check_site_url(&site_url)?;
-    let lua_folder = folder_setting(lua_folder)?;
-    let screenshot_folder = folder_setting(screenshot_folder)?;
+    let lua_folder = folder_setting(lua_folder, settings::lua_folders())?;
+    let screenshot_folder = folder_setting(screenshot_folder, settings::screenshot_folders())?;
     let whisper_model = file_setting(whisper_model)?;
     let talk_key = talk_key.trim().to_string();
     let site_changed = {
@@ -175,12 +175,13 @@ pub async fn save_settings(
     Ok(())
 }
 
-/// A folder typed in the settings: blank for none, or a folder that exists.
-fn folder_setting(text: Option<String>) -> Result<Option<PathBuf>, String> {
+/// A folder typed in the settings: blank for none, or a folder that exists. One of the game's own folders
+/// (`known`) may not exist yet, since the game makes it when it first needs it; any other is a typo.
+fn folder_setting(text: Option<String>, known: Vec<(&'static str, PathBuf)>) -> Result<Option<PathBuf>, String> {
     match text.map(|f| f.trim().to_string()).filter(|f| !f.is_empty()) {
         Some(folder) => {
             let path = PathBuf::from(folder);
-            if path.is_dir() {
+            if path.is_dir() || known.iter().any(|(_, k)| *k == path) {
                 Ok(Some(path))
             } else {
                 Err(format!("There's no folder at {}", path.display()))

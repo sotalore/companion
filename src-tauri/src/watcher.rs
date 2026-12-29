@@ -9,7 +9,7 @@ use notify_debouncer_full::notify::{event::ModifyKind, EventKind, RecommendedWat
 use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, RecommendedCache};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// How long a file must be quiet before we look at it.
 const QUIET_FOR: Duration = Duration::from_millis(1500);
@@ -67,6 +67,20 @@ pub fn watch(
     Ok(debouncer)
 }
 
+/// The nearest folder to `folder` that exists: itself, or the closest one above it. When the game hasn't
+/// made its folder yet, this is the one to watch for it to appear in.
+pub fn nearest_existing(folder: &Path) -> Option<PathBuf> {
+    // `ancestors` starts with the path itself, then goes up: /a/b, /a, /
+    folder.ancestors().find(|p| p.is_dir()).map(Path::to_path_buf)
+}
+
+/// Files already in `folder` that pass `wanted` and were written at `since` or later.
+pub fn written_since(folder: &Path, wanted: fn(&Path) -> bool, since: SystemTime) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(folder) else { return vec![] };
+    let recent = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t >= since);
+    entries.flatten().map(|e| e.path()).filter(|p| wanted(p) && recent(p)).collect()
+}
+
 /// A file was made, written, or renamed into place. Changes to only its times or attributes don't count.
 fn is_content_change(kind: &EventKind) -> bool {
     match kind {
@@ -82,6 +96,29 @@ mod tests {
     use super::*;
     use crate::exports;
     use tokio::sync::mpsc;
+
+    #[test]
+    fn finds_the_nearest_folder_that_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("SotA").join("DEV");
+        assert_eq!(nearest_existing(&folder).unwrap(), dir.path());
+        std::fs::create_dir(dir.path().join("SotA")).unwrap();
+        assert_eq!(nearest_existing(&folder).unwrap(), dir.path().join("SotA"));
+        std::fs::create_dir(&folder).unwrap();
+        assert_eq!(nearest_existing(&folder).unwrap(), folder);
+    }
+
+    #[test]
+    fn lists_only_wanted_files_written_since() {
+        let dir = tempfile::tempdir().unwrap();
+        let since = SystemTime::now() - Duration::from_secs(60);
+        let new = dir.path().join("sotalore-new.json");
+        std::fs::write(&new, "{}").unwrap();
+        std::fs::write(dir.path().join("notes.txt"), "x").unwrap();
+        let old = std::fs::File::create(dir.path().join("sotalore-old.json")).unwrap();
+        old.set_modified(since - Duration::from_secs(60)).unwrap();
+        assert_eq!(written_since(dir.path(), exports::is_candidate, since), vec![new]);
+    }
 
     #[tokio::test]
     async fn reports_a_file_written_to_the_folder_once() {

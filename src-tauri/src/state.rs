@@ -22,7 +22,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -59,8 +59,19 @@ pub struct Activity {
     pub review_url: Option<String>,
 }
 
-/// A running watcher and the folder it watches.
-type Watching = Option<(PathBuf, FolderWatcher)>;
+/// A running watcher, for a folder from the settings.
+struct Watch {
+    /// The folder in the settings.
+    folder: PathBuf,
+    /// The folder really watched: the same one, or while that doesn't exist yet, the nearest one above it.
+    watched: PathBuf,
+    /// When we began looking for the folder.
+    since: SystemTime,
+    /// Only kept, never read: dropping it stops the watching.
+    _watcher: FolderWatcher,
+}
+
+type Watching = Option<Watch>;
 
 pub struct AppState {
     pub settings_path: PathBuf,
@@ -147,9 +158,10 @@ impl AppState {
         settings.auto_upload && token_ok
     }
 
-    /// The folders being watched, for the UI: (Lua folder, screenshot folder).
+    /// The folders being watched, for the UI: (Lua folder, screenshot folder). `None` for one that isn't
+    /// set, or that doesn't exist yet.
     pub fn watching(&self) -> (Option<PathBuf>, Option<PathBuf>) {
-        let folder = |w: &Mutex<Watching>| lock(w).as_ref().map(|(folder, _)| folder.clone());
+        let folder = |w: &Mutex<Watching>| lock(w).as_ref().filter(|w| w.watched == w.folder).map(|w| w.folder.clone());
         (folder(&self.lua_watcher), folder(&self.shots_watcher))
     }
 
@@ -253,22 +265,22 @@ mod tests {
 /// - the `Lua/` folder whenever it's set: scene changes are always recorded (they cost nothing to
 ///   keep), and exports go to the upload queue when `may_auto_upload` says so;
 /// - the screenshot folder whenever it's set: new screenshots only wait in the list, nothing is sent.
+///
+/// A folder that doesn't exist yet is watched for, and this runs again when it appears.
 pub fn refresh_watchers(app: &AppHandle) {
     let state = app.state::<AppState>();
     let settings = state.settings();
 
-    let lua = settings.lua_folder.clone().filter(|f| f.is_dir());
     let handle = app.clone();
-    restart(&state, &state.lua_watcher, lua, exports::is_candidate, move |files| {
+    restart(app, &state.lua_watcher, settings.lua_folder.clone(), exports::is_candidate, move |files| {
         lua_files_changed(&handle, files)
     });
     if let Some(folder) = &settings.lua_folder {
         seed_scene(app, folder);
     }
 
-    let shots = settings.screenshot_folder.clone().filter(|f| f.is_dir());
     let queue = state.shots_queue.clone();
-    restart(&state, &state.shots_watcher, shots, screenshots::is_image, move |files| {
+    restart(app, &state.shots_watcher, settings.screenshot_folder.clone(), screenshots::is_image, move |files| {
         for f in files {
             let _ = queue.send(f);
         }
@@ -276,27 +288,67 @@ pub fn refresh_watchers(app: &AppHandle) {
     notify_ui(app);
 }
 
-/// Replaces a watcher if its folder changed.
+/// Replaces a watcher if its folder changed, or has appeared since.
 fn restart(
-    state: &AppState,
+    app: &AppHandle,
     slot: &Mutex<Watching>,
     wanted: Option<PathBuf>,
     filter: fn(&Path) -> bool,
-    on_files: impl FnMut(Vec<PathBuf>) + Send + 'static,
+    // `Clone`, because it's used twice: by the watcher, and for the files that came with a new folder.
+    mut on_files: impl FnMut(Vec<PathBuf>) + Clone + Send + 'static,
 ) {
     let mut current = lock(slot);
-    if current.as_ref().map(|(folder, _)| folder) == wanted.as_ref() {
-        return; // already as it should be
-    }
-    *current = None; // drops (stops) the old watcher, if any
-    if let Some(folder) = wanted {
-        match watcher::watch(&folder, filter, on_files) {
-            Ok(w) => *current = Some((folder, w)),
+    let Some(folder) = wanted else {
+        *current = None; // drops (stops) the old watcher, if any
+        return;
+    };
+    // Were we already waiting for this folder to appear, and since when?
+    let waiting_since = current.as_ref().filter(|w| w.folder == folder && w.watched != folder).map(|w| w.since);
+    let since = waiting_since.unwrap_or_else(SystemTime::now);
+
+    // Usually once round. Again only if the folder (or one above it) appeared just before we started
+    // watching for it, since nothing would have told us.
+    while let Some(nearest) = watcher::nearest_existing(&folder) {
+        if current.as_ref().is_some_and(|w| w.folder == folder && w.watched == nearest) {
+            break; // already as it should be
+        }
+        *current = None;
+        let started = if nearest == folder {
+            watcher::watch(&nearest, filter, on_files.clone())
+        } else {
+            watch_for(app, &nearest, &folder)
+        };
+        match started {
+            Ok(w) => *current = Some(Watch { folder: folder.clone(), watched: nearest, since, _watcher: w }),
             Err(e) => {
-                state.add_activity("", "", "failed", e);
+                app.state::<AppState>().add_activity("", "", "failed", e);
+                return;
             }
         }
     }
+    let appeared = waiting_since.is_some() && current.as_ref().is_some_and(|w| w.watched == folder);
+    drop(current); // let go of the lock before handling files
+
+    // The folder has just appeared, usually with a file already in it (the game makes the screenshot
+    // folder for its first screenshot). Older files, if the folder was moved here, aren't new.
+    if appeared {
+        let files = watcher::written_since(&folder, filter, since);
+        if !files.is_empty() {
+            on_files(files);
+        }
+    }
+}
+
+/// Watches `above` for `folder`, or a folder on the way to it, to be made; then sets the watchers again.
+fn watch_for(app: &AppHandle, above: &Path, folder: &Path) -> Result<FolderWatcher, String> {
+    let (app, folder) = (app.clone(), folder.to_path_buf());
+    watcher::watch(above, |_| true, move |made| {
+        if made.iter().any(|path| folder.starts_with(path)) {
+            // In a task of its own, since it replaces the watcher whose thread this is.
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move { refresh_watchers(&app) });
+        }
+    })
 }
 
 /// Files changed in the `Lua/` folder (on the watcher's thread), sent on by their `type`:

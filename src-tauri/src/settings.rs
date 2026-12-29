@@ -30,18 +30,22 @@ pub const DEFAULT_TALK_KEY: &str = "F9";
 
 impl Default for Settings {
     fn default() -> Self {
-        // Start with the regular client's folder when it exists.
-        let lua_folder = lua_folders().into_iter().map(|(_, path)| path).find(|p| p.is_dir());
-        let screenshot_folder = screenshot_folders().into_iter().map(|(_, path)| path).find(|p| p.is_dir());
         Settings {
-            lua_folder,
+            lua_folder: default_folder(lua_folders()),
             site_url: DEFAULT_SITE_URL.to_string(),
             auto_upload: true,
-            screenshot_folder,
+            screenshot_folder: default_folder(screenshot_folders()),
             talk_key: DEFAULT_TALK_KEY.to_string(),
             whisper_model: None,
         }
     }
+}
+
+/// The first client's folder that exists; if neither does yet, the regular client's, which is watched
+/// for until the game makes it.
+fn default_folder(folders: Vec<(&'static str, PathBuf)>) -> Option<PathBuf> {
+    let regular = folders.first().map(|(_, path)| path.clone());
+    folders.into_iter().map(|(_, path)| path).find(|p| p.is_dir()).or(regular)
 }
 
 /// The two clients' `Lua/` folders: the regular one and the QA ("DEV") one. `config_dir` is `~/.config`
@@ -58,8 +62,8 @@ pub fn lua_folders() -> Vec<(&'static str, PathBuf)> {
 }
 
 /// The two clients' screenshot folders (EXPORT-FORMAT.md, "Where the game saves screenshots"): the
-/// regular client saves in `Pictures/SotA` itself, the QA client in `Pictures/SotA/DEV`. That's from the
-/// Windows client; the Linux one is assumed to do the same until a screenshot there shows otherwise.
+/// regular client saves in `Pictures/SotA` itself, the QA client in `Pictures/SotA/DEV`
+/// (on Linux the QA client's isn't confirmed). The game makes the folder with its first screenshot.
 pub fn screenshot_folders() -> Vec<(&'static str, PathBuf)> {
     let Some(home) = dirs::home_dir() else {
         return vec![];
@@ -147,6 +151,18 @@ mod tests {
         assert_eq!(loaded.site_url, DEFAULT_SITE_URL);
         assert!(loaded.auto_upload);
         assert_eq!(loaded.talk_key, DEFAULT_TALK_KEY, "an older settings file gets the default key");
+    }
+
+    #[test]
+    fn the_default_folder_is_one_that_exists_or_the_regular_clients() {
+        let dir = tempfile::tempdir().unwrap();
+        let (regular, qa) = (dir.path().join("SotA"), dir.path().join("QA"));
+        let folders = || vec![("Regular client", regular.clone()), ("QA client", qa.clone())];
+        assert_eq!(default_folder(folders()), Some(regular.clone()), "neither is there yet");
+        std::fs::create_dir(&qa).unwrap();
+        assert_eq!(default_folder(folders()), Some(qa.clone()));
+        std::fs::create_dir(&regular).unwrap();
+        assert_eq!(default_folder(folders()), Some(regular.clone()));
     }
 
     #[test]
